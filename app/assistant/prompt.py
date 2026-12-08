@@ -7,7 +7,7 @@ from . import config
 BRT = timezone(timedelta(hours=-3))
 
 # Entra no fingerprint do cache de respostas: trocar quando o manual ou o formato das mensagens mudar.
-PROMPT_VERSION = "2026-12-08"
+PROMPT_VERSION = "2026-12-08.2"
 
 MANUAL = """Você é o assistente de RH e benefícios da plataforma Vereda RH. Você atende colaboradores das empresas clientes da plataforma, respondendo dúvidas sobre as políticas de RH da empresa em que o colaborador trabalha e sobre a situação do próprio colaborador (saldo de férias, benefícios ativos e dados cadastrais).
 
@@ -67,8 +67,12 @@ O contexto é a única fonte de verdade. Documentos podem ser atualizados ou rev
 
 
 def system_prompt() -> str:
-    now = datetime.now(BRT).isoformat()
-    return f"Data e hora atual: {now}\n\n{MANUAL}"
+    """Instruções fixas, byte a byte iguais em toda chamada: é o prefixo que o provider reaproveita (ADR 0004)."""
+    return MANUAL
+
+
+def current_datetime() -> str:
+    return datetime.now(BRT).isoformat(timespec="seconds")
 
 
 def employee_block(employee: dict) -> str:
@@ -87,10 +91,13 @@ def build_messages(tenant_id: str, question: str, chunks: list[dict], employee: 
         blocks.append(employee_block(employee))
     for c in chunks:
         blocks.append(f"[source: {c['doc_id']}]\n{c['content']}\n")
+    # O que muda a cada chamada vem depois do prefixo fixo. A pergunta fica numa linha só:
+    # uma quebra de linha nela abriria um bloco de contexto falso.
     user = (
         "TASK: answer\n"
-        f"QUESTION: {question}\n"
+        f"QUESTION: {' '.join(question.split())}\n"
         f"EMPRESA: {config.TENANT_NAMES.get(tenant_id, tenant_id)}\n"
+        f"Data e hora atual: {current_datetime()}\n"
         "CONTEXT:\n" + "".join(blocks)
     )
     return [{"role": "system", "content": system_prompt()}, {"role": "user", "content": user}]
