@@ -1,0 +1,45 @@
+# OpenTelemetry Collector: único caminho da telemetria da aplicação até o Jaeger.
+# Política (ADR 0006): conteúdo (pergunta, mensagens, resposta) só sai em development;
+# CPF e valores em reais são redigidos em qualquer ambiente, antes de exportar.
+# Sem nenhum "$" neste arquivo: o Collector expande ${...} como variável de ambiente.
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  transform/conteudo_so_em_development:
+    error_mode: propagate
+    trace_statements:
+      - context: span
+        statements:
+          - 'delete_matching_keys(attributes, "^(app\\.(question|prompt|answer)|gen_ai\\.(input|output)\\.messages|gen_ai\\.system_instructions)$") where resource.attributes["deployment.environment.name"] != "development"'
+
+  transform/redige_dados_pessoais:
+    error_mode: propagate
+    trace_statements:
+      - context: resource
+        statements:
+          - 'replace_all_patterns(attributes, "value", "\\b\\d{3}\\.?\\d{3}\\.?\\d{3}-?\\d{2}\\b", "[CPF]")'
+      - context: span
+        statements:
+          - 'replace_all_patterns(attributes, "value", "\\b\\d{3}\\.?\\d{3}\\.?\\d{3}-?\\d{2}\\b", "[CPF]")'
+          - 'replace_all_patterns(attributes, "value", "\\b\\d{1,3}(?:\\.\\d{3})+,\\d{2}\\b", "[VALOR]")'
+          - 'replace_pattern(name, "\\b\\d{3}\\.?\\d{3}\\.?\\d{3}-?\\d{2}\\b", "[CPF]")'
+      - context: spanevent
+        statements:
+          - 'replace_all_patterns(attributes, "value", "\\b\\d{3}\\.?\\d{3}\\.?\\d{3}-?\\d{2}\\b", "[CPF]")'
+          - 'replace_all_patterns(attributes, "value", "\\b\\d{1,3}(?:\\.\\d{3})+,\\d{2}\\b", "[VALOR]")'
+
+exporters:
+  otlp_http/jaeger:
+    endpoint: http://jaeger:4318
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [transform/conteudo_so_em_development, transform/redige_dados_pessoais]
+      exporters: [otlp_http/jaeger]
