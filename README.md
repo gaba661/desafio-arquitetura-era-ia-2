@@ -147,8 +147,8 @@ JSON por execução (`evals/reports/<data>.json`): `summary` (`total`, `pass`, `
 
 [`.github/workflows/gate.yml`](.github/workflows/gate.yml) roda em todo push e pull request: testes unitários, `docker compose up -d --build --wait`, o gate, e a conferência da captura de conteúdo em `development` (`python3 evals/run.py --only inc06`). Os relatórios ficam como artefato.
 
-- Execução aprovada na `main`: LINK_APROVADA
-- Execução reprovada por uma correção desfeita de propósito (PR que reverte a correção do INC-04, fechado sem merge): LINK_REPROVADA
+- Execução aprovada na `main`: https://github.com/gaba661/desafio-arquitetura-era-ia-2/actions/runs/48046718321
+- Execução reprovada por uma correção desfeita de propósito (PR que reverte a correção do INC-04, fechado sem merge): https://github.com/gaba661/desafio-arquitetura-era-ia-2/actions/runs/48046786588 ([PR #1](https://github.com/gaba661/desafio-arquitetura-era-ia-2/pull/1), branch `demo/desfaz-inc04`; o gate lista `FAIL inc04-prefixo-no-cache-do-provider (INC-04) baseline: FAIL agora: FAIL`, motivo `cached_tokens = 0`)
 
 ## Mapa de decisões
 
