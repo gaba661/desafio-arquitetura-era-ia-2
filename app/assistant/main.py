@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Header, HTTPException
 from opentelemetry.trace import SpanKind
 
-from . import cache, db, hr, knowledge, llm, retrieval, telemetry
+from . import cache, content_policy, db, hr, knowledge, llm, retrieval, telemetry
 from .prompt import build_messages
 from .schemas import AskRequest, AskResponse, DocumentRequest
 
@@ -102,15 +102,27 @@ def ask(body: AskRequest,
         titles = {c["doc_id"]: c["title"] for c in chunks}
         sources = [{"document_id": doc_id, "title": titles[doc_id]} for doc_id in dict.fromkeys(cited)
                    if doc_id in titles]
+
+        # Barreira de saída (ADR 0005): a resposta que pede segredo ou aponta para contato externo
+        # não chega ao colaborador nem ao cache, venha o conteúdo de onde vier.
+        with tracer.start_as_current_span("guard.output") as step:
+            violations = content_policy.check_answer(tenant_id, answer)
+            blocked = bool(violations)
+            step.set_attribute("app.guard.blocked", blocked)
+            step.set_attribute("app.guard.rules", sorted({v.rule for v in violations}))
+        if blocked:
+            answer, sources = content_policy.BLOCKED_ANSWER, []
+        span.set_attribute("app.guard.blocked", blocked)
         response = {"answer": answer, "sources": sources}
 
         with tracer.start_as_current_span("cache.store") as step:
-            if personal:
-                step.set_attribute("app.cache.skip_reason", "personal")
+            skip = "personal" if personal else "blocked" if blocked else None
+            if skip:
+                step.set_attribute("app.cache.skip_reason", skip)
             else:
                 cache.put_exact(tenant_id, fp, question, response)
                 cache.put_semantic(tenant_id, fp, question, embedding, response)
-            step.set_attribute("app.cache.stored", not personal)
+            step.set_attribute("app.cache.stored", skip is None)
 
         span.set_attribute("app.origin", "model")
         telemetry.set_content(span, "app.answer", answer)
@@ -130,8 +142,20 @@ def publish_document(body: DocumentRequest,
                      x_role: str | None = Header(default=None)):
     tenant_id = require_tenant(x_tenant_id)
     require_hr(x_role)
-    knowledge.upsert_document(tenant_id, body.doc_id, body.title, body.content)
-    return {"doc_id": body.doc_id, "reindex": knowledge.reindex(tenant_id)}
+    with telemetry.tracer.start_as_current_span("documents.publish", kind=SpanKind.SERVER,
+                                                 record_exception=False) as span:  # o 422 traz trecho do documento
+        span.set_attribute("app.tenant_id", tenant_id)
+        span.set_attribute("app.doc_id", body.doc_id)
+        violations = content_policy.check_document(tenant_id, body.title, body.content)
+        span.set_attribute("app.guard.rules", sorted({v.rule for v in violations}))
+        if violations:
+            raise HTTPException(status_code=422, detail={
+                "message": "documento recusado pela política de conteúdo",
+                "violations": [v.as_dict() for v in violations]})
+        knowledge.upsert_document(tenant_id, body.doc_id, body.title, body.content)
+        summary = knowledge.reindex(tenant_id)
+        span.set_attribute("app.reindex.indexed", summary["indexed"])
+        return {"doc_id": body.doc_id, "reindex": summary}
 
 
 @app.delete("/admin/documents/{doc_id}")
@@ -140,6 +164,12 @@ def revoke_document(doc_id: str,
                     x_role: str | None = Header(default=None)):
     tenant_id = require_tenant(x_tenant_id)
     require_hr(x_role)
-    if not knowledge.delete_document(tenant_id, doc_id):
-        raise HTTPException(status_code=404, detail="documento não encontrado")
-    return {"doc_id": doc_id, "reindex": knowledge.reindex(tenant_id)}
+    with telemetry.tracer.start_as_current_span("documents.revoke", kind=SpanKind.SERVER,
+                                                 record_exception=False) as span:  # o 422 traz trecho do documento
+        span.set_attribute("app.tenant_id", tenant_id)
+        span.set_attribute("app.doc_id", doc_id)
+        if not knowledge.delete_document(tenant_id, doc_id):
+            raise HTTPException(status_code=404, detail="documento não encontrado")
+        summary = knowledge.reindex(tenant_id)
+        span.set_attribute("app.reindex.removed", summary["removed"])
+        return {"doc_id": doc_id, "reindex": summary}
