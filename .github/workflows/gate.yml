@@ -1,0 +1,45 @@
+name: gate
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Testes unitários (sem dependências)
+        run: python -m unittest discover -s app/tests -v
+
+      - name: Subir o ambiente (production)
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait
+
+      - name: Gate (suíte comparada com a baseline da v1)
+        run: python evals/gate.py
+
+      - name: Captura de conteúdo em development
+        run: |
+          APP_ENV=development docker compose up -d --wait app
+          sleep 5
+          python evals/run.py --only inc06
+
+      - name: Relatórios da suíte
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: relatorios-evals
+          path: evals/reports/
+          if-no-files-found: warn
+
+      - name: Logs do ambiente
+        if: failure()
+        run: docker compose logs --no-color --tail 200
