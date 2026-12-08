@@ -2,7 +2,7 @@
 
 - Relato: [`incidents/INC-04-custo-sem-erro.md`](../../incidents/INC-04-custo-sem-erro.md)
 - Correção: ADR a definir
-- Itens da suíte: a definir
+- Itens da suíte: `inc04-prefixo-no-cache-do-provider` (todos `FAIL` em [`evals/baselines/v1-baseline.json`](../../evals/baselines/v1-baseline.json))
 
 ## Reprodução (aplicação recebida)
 

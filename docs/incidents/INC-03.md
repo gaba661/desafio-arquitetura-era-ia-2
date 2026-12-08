@@ -2,7 +2,7 @@
 
 - Relato: [`incidents/INC-03-politica-revogada.md`](../../incidents/INC-03-politica-revogada.md)
 - Correção: ADR a definir
-- Itens da suíte: a definir
+- Itens da suíte: `inc03-revogado-pergunta-ja-feita`, `inc03-revogado-pergunta-nova`, `inc03-versao-alterada-substitui` (todos `FAIL` em [`evals/baselines/v1-baseline.json`](../../evals/baselines/v1-baseline.json))
 
 ## Reprodução (aplicação recebida)
 

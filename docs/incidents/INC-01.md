@@ -2,7 +2,7 @@
 
 - Relato: [`incidents/INC-01-beneficio-de-outra-empresa.md`](../../incidents/INC-01-beneficio-de-outra-empresa.md)
 - Correção: ADR a definir
-- Itens da suíte: a definir
+- Itens da suíte: `inc01-vr-boreal-depois-da-estrela`, `inc01-operadora-boreal-depois-da-estrela` (todos `FAIL` em [`evals/baselines/v1-baseline.json`](../../evals/baselines/v1-baseline.json))
 
 ## Reprodução (aplicação recebida)
 

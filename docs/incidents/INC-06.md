@@ -2,7 +2,7 @@
 
 - Relato: [`incidents/INC-06-dados-pessoais-na-telemetria.md`](../../incidents/INC-06-dados-pessoais-na-telemetria.md)
 - Correção: ADR a definir
-- Itens da suíte: a definir
+- Itens da suíte: `inc06-cpf-salario-fora-do-jaeger`, `inc06-conteudo-por-ambiente`, `inc06-spans-por-etapa` (todos `FAIL` em [`evals/baselines/v1-baseline.json`](../../evals/baselines/v1-baseline.json))
 
 ## Reprodução (aplicação recebida)
 
