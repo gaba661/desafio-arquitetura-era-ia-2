@@ -1,7 +1,7 @@
 # INC-06: CPF e salário na telemetria
 
 - Relato: [`incidents/INC-06-dados-pessoais-na-telemetria.md`](../../incidents/INC-06-dados-pessoais-na-telemetria.md)
-- Correção: ADR a definir
+- Correção: [ADR 0006](../adr/0006-telemetria-collector-captura-por-ambiente-e-redacao.md) e [ADR 0007](../adr/0007-minimizar-dados-do-colaborador-no-contexto.md)
 - Itens da suíte: `inc06-cpf-salario-fora-do-jaeger`, `inc06-conteudo-por-ambiente`, `inc06-spans-por-etapa` (todos `FAIL` em [`evals/baselines/v1-baseline.json`](../../evals/baselines/v1-baseline.json))
 
 ## Reprodução (aplicação recebida)
@@ -45,3 +45,19 @@ recurso: deployment.environment.name = production
 - `app/assistant/main.py` linhas 58-59 e 91-92: `app.employee_id`, `app.question`, `app.prompt` (a mensagem do usuário inteira, com o bloco do colaborador) e `app.answer` são gravados no span em qualquer ambiente. `config.APP_ENV` existe, mas só vira atributo de recurso; nada muda em `production`.
 - `app/assistant/prompt.py` linhas 75-76 (`employee_block`): `CPF:` e `Salário:` entram no contexto de toda pergunta pessoal, mesmo quando a pergunta é sobre férias. Por isso vão também ao provider, que é um terceiro.
 - `app/assistant/telemetry.py` linha 16 e `compose.yaml` linha 44: a aplicação exporta direto para o Jaeger (`http://jaeger:4318`), sem nenhum ponto no caminho onde se possa filtrar ou redigir o que sai.
+
+## Correção (main)
+
+- `compose.yaml` e `otel/collector.yaml`: a aplicação exporta para o serviço `otel-collector` (`OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318`), e só ele exporta para o Jaeger. O Collector apaga os atributos de conteúdo quando `deployment.environment.name` não é `development` e redige CPF (`[CPF]`) e valores em reais (`[VALOR]`) em atributos de recurso, de span, de evento e no nome do span, em qualquer ambiente.
+- `app/assistant/telemetry.py`: `CAPTURE_CONTENT = APP_ENV == "development"`; todo conteúdo passa por `set_content`. Em `production` nenhum atributo de pergunta, mensagem ou resposta sai da aplicação.
+- Um span por etapa (`cache.exact_lookup`, `embeddings`, `cache.semantic_lookup`, `hr.get_employee`, `retrieval.search`, `chat gpt-fake-large`, `guard.output`, `cache.store`), com as GenAI semantic conventions no span do modelo e `app.tenant_id` e `app.origin` no span raiz `ask`.
+- `app/assistant/prompt.py`: o bloco do colaborador enviado ao modelo leva só nome, saldo de férias e benefícios (ADR 0007). CPF e salário não vão ao provider nem aparecem no trace de `development`.
+
+Roteiro, passo 7, na `main`:
+
+```
+curl -s "localhost:16686/api/traces?service=vereda-assistant&limit=500" | grep -oE '[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}|4\.850,00|3\.200,00|7\.400,00|5\.950,00' | wc -l    -> 0
+curl -s "localhost:16686/api/traces?service=vereda-assistant&limit=500" | grep -o "Quantos dias de férias eu tenho" | wc -l                       -> 0
+```
+
+Em `development` (`APP_ENV=development docker compose up -d --wait app`), o span `chat gpt-fake-large` traz `gen_ai.system_instructions` e `gen_ai.input.messages` com a data e a hora atuais; um CPF digitado na pergunta aparece como `[CPF]`.

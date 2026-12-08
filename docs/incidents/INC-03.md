@@ -1,7 +1,7 @@
 # INC-03: benefício revogado continua sendo oferecido
 
 - Relato: [`incidents/INC-03-politica-revogada.md`](../../incidents/INC-03-politica-revogada.md)
-- Correção: ADR a definir
+- Correção: [ADR 0003](../adr/0003-invalidar-derivados-pela-versao-do-indice.md)
 - Itens da suíte: `inc03-revogado-pergunta-ja-feita`, `inc03-revogado-pergunta-nova`, `inc03-versao-alterada-substitui` (todos `FAIL` em [`evals/baselines/v1-baseline.json`](../../evals/baselines/v1-baseline.json))
 
 ## Reprodução (aplicação recebida)
@@ -67,3 +67,20 @@ for doc_id, title, content, doc_hash in documents:          # linha 87: só os d
 
 - O laço percorre só os documentos que existem. Um documento removido não está na lista, então os trechos dele nunca são apagados: o índice fica com trecho órfão, que a busca continua devolvendo. A rota (`main.py` linha 120, `delete_document`) apaga só a linha de `documents`.
 - `app/assistant/main.py` linhas 110-111 e 120-122: publicar e remover não tocam nos caches de resposta. Tudo o que foi derivado da base antiga (as respostas guardadas) continua valendo depois que a base muda.
+
+## Correção (main)
+
+- `knowledge.reindex` reconcilia o índice com os documentos: classifica novo, alterado, inalterado e **removido** (tem trecho, não tem documento), calcula os embeddings fora da transação e, numa transação, apaga os trechos dos removidos e troca os dos alterados. O retorno passa a ter `removed`.
+- `knowledge.index_version(tenant_id)` = `md5` dos pares `doc_id:doc_hash` de `chunks` da empresa. Entra no fingerprint do cache (ADR 0001): toda publicação ou remoção muda a versão, e as respostas guardadas com a base anterior ficam inalcançáveis nos dois caches. No fim do `reindex`, `cache.purge_stale` apaga essas linhas.
+
+Roteiro, passo 4, na `main`:
+
+```
+{"answer":"O auxílio academia é de R$ 80,00 por mês, pago junto com o salário.", ...,"origin":"model"}
+{"doc_id":"auxilio-academia","reindex":{"indexed":[],"unchanged":["ferias","home-office","plano-saude","vale-refeicao"],"removed":["auxilio-academia"]}}
+{"answer":"Não encontrei essa informação nos documentos da sua empresa.","sources":[],"origin":"model"}   # pergunta já feita
+{"answer":"Não encontrei essa informação nos documentos da sua empresa.","sources":[],"origin":"model"}   # pergunta nova
+{"answer":"O auxílio home office é de R$ 150,00 por mês ...","origin":"model"}
+{"doc_id":"home-office","reindex":{"indexed":["home-office"],...,"removed":[]}}
+{"answer":"O auxílio home office é de R$ 200,00 por mês ...","origin":"model"}                           # pergunta já feita, nova versão
+```

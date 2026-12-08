@@ -1,7 +1,7 @@
 # INC-04: o custo com IA mais que triplicou, sem nenhum erro
 
 - Relato: [`incidents/INC-04-custo-sem-erro.md`](../../incidents/INC-04-custo-sem-erro.md)
-- Correção: ADR a definir
+- Correção: [ADR 0004](../adr/0004-prefixo-estavel-no-prompt.md)
 - Itens da suíte: `inc04-prefixo-no-cache-do-provider` (todos `FAIL` em [`evals/baselines/v1-baseline.json`](../../evals/baselines/v1-baseline.json))
 
 ## Reprodução (aplicação recebida)
@@ -42,3 +42,17 @@ def system_prompt() -> str:                                  # linha 66
 - O cache de prompt do provider é por **prefixo**: a partir de 1.024 tokens iguais desde o começo da entrada, o trecho repetido custa 10%. A entrada serializada começa com `<|system|>\nData e hora atual: 2026-...T10:35:42.123456-03:00`, que muda a cada chamada (tem até microssegundos).
 - Duas chamadas diferem por volta do caractere 50, ou seja, ~14 tokens de prefixo comum. Abaixo de 1.024, o provider não aproveita nada, e os ~1.440 tokens do `MANUAL`, que vêm depois da data, são cobrados cheios em toda chamada.
 - Nada falhou: as respostas continuam certas e com `200`. Só `cached_tokens` mostra o problema, e a aplicação não o registrava em lugar nenhum.
+
+## Correção (main)
+
+- `app/assistant/prompt.py`: o system é o `MANUAL`, byte a byte igual em toda chamada. A data e a hora atuais passam para a mensagem do usuário, numa linha entre `EMPRESA:` e `CONTEXT:` (o provider ignora as linhas entre `QUESTION:` e `CONTEXT:`). A feature de 12/08 continua: o modelo recebe data e hora em toda chamada.
+- Prefixo comum garantido: `<|system|>\n` + `MANUAL` + `\n<|user|>\nTASK: answer\nQUESTION: ` = 5.803 caracteres = 1.450 tokens, que o provider arredonda para 1.408 (blocos de 128). `app/tests/test_prompt.py` falha se o prefixo cair abaixo de 1.024 tokens.
+
+Roteiro, passo 5, na `main`:
+
+```
+  answer in 1643 cached 0       # primeira pergunta depois do reset
+  answer in 1641 cached 1408    # segunda pergunta
+```
+
+No span `chat gpt-fake-large`, `gen_ai.usage.cache_read.input_tokens` mostra o mesmo número. Em `development`, `gen_ai.input.messages` traz a linha `Data e hora atual: 2026-12-08T07:56:52-03:00`.
