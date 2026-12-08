@@ -1,7 +1,8 @@
 """Cache de respostas: exato (chave pela pergunta) e semântico (pgvector).
 
-A chave não é só a pergunta (ADR 0001): a resposta depende da empresa, do modelo e do prompt,
-e tudo isso entra num fingerprint que separa as linhas dos dois caches.
+A chave não é só a pergunta (ADR 0001): a resposta depende da empresa, da versão do índice da
+empresa (ADR 0003), do modelo e do prompt, e tudo isso entra num fingerprint que separa as linhas
+dos dois caches. Quando a base muda, a versão do índice muda e as respostas antigas ficam inalcançáveis.
 """
 
 import hashlib
@@ -17,9 +18,9 @@ def normalize(question: str) -> str:
     return re.sub(r"\s+", " ", question).strip().lower()
 
 
-def fingerprint(tenant_id: str) -> str:
+def fingerprint(tenant_id: str, index_version: str) -> str:
     """Tudo de que uma resposta reaproveitável depende, além da pergunta."""
-    parts = {"tenant": tenant_id, "model": config.CHAT_MODEL, "prompt": prompt.PROMPT_VERSION}
+    parts = {"tenant": tenant_id, "index": index_version, "model": config.CHAT_MODEL, "prompt": prompt.PROMPT_VERSION}
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
 
@@ -62,3 +63,10 @@ def put_semantic(tenant_id: str, fp: str, question: str, embedding: list[float],
         conn.execute("INSERT INTO semantic_cache (tenant_id, fingerprint, question, embedding, response) "
                      "VALUES (%s, %s, %s, %s::vector, %s)",
                      (tenant_id, fp, question, db.vector_literal(embedding), Jsonb(response)))
+
+
+def purge_stale(tenant_id: str, fp: str) -> None:
+    """Limpeza: apaga as respostas da empresa guardadas com um fingerprint que não é mais o atual."""
+    with db.connect() as conn:
+        conn.execute("DELETE FROM answer_cache WHERE tenant_id = %s AND fingerprint <> %s", (tenant_id, fp))
+        conn.execute("DELETE FROM semantic_cache WHERE tenant_id = %s AND fingerprint <> %s", (tenant_id, fp))

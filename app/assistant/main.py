@@ -63,7 +63,7 @@ def ask(body: AskRequest,
         # Resposta com dados do colaborador não é reaproveitável (ADR 0002): não lê nem grava cache.
         personal = bool(x_employee_id) and hr.is_personal(question)
         span.set_attribute("app.personal", personal)
-        fp = cache.fingerprint(tenant_id)
+        fp = cache.fingerprint(tenant_id, knowledge.index_version(tenant_id))
 
         with tracer.start_as_current_span("cache.exact_lookup") as step:
             step.set_attribute("app.cache.bypass", personal)
