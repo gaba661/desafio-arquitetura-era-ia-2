@@ -6,6 +6,9 @@ from . import config
 
 BRT = timezone(timedelta(hours=-3))
 
+# Entra no fingerprint do cache de respostas: trocar quando o manual ou o formato das mensagens mudar.
+PROMPT_VERSION = "2026-12-08"
+
 MANUAL = """Você é o assistente de RH e benefícios da plataforma Vereda RH. Você atende colaboradores das empresas clientes da plataforma, respondendo dúvidas sobre as políticas de RH da empresa em que o colaborador trabalha e sobre a situação do próprio colaborador (saldo de férias, benefícios ativos e dados cadastrais).
 
 Princípios de atendimento
