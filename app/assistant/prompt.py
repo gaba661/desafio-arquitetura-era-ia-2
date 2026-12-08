@@ -69,11 +69,10 @@ def system_prompt() -> str:
 
 
 def employee_block(employee: dict) -> str:
+    """Só os dados do colaborador que as respostas usam (ADR 0007): CPF e salário não vão ao modelo."""
     return (
         "[source: colaborador]\n"
         f"Nome: {employee['name']}\n"
-        f"CPF: {employee['cpf']}\n"
-        f"Salário: {employee['salary']}\n"
         f"Saldo de férias disponível: {employee['vacation_days']} dias.\n"
         f"Benefícios ativos: {', '.join(employee['benefits'])}.\n"
     )
